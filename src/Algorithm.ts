@@ -277,25 +277,20 @@ export function dockPanelToBox(layout: LayoutData, newPanel: PanelData, box: Box
     if (pos >= 0) {
       let newParentBox = clone(parentBox);
       if (dockMode === parentBox.mode) {
+        newParentBox.children[pos] = clone(box, {size: box.size * 0.7});
         if (afterPanel) {
           ++pos;
         }
-        newPanel.size = box.size * 0.3;
-        box.size *= 0.7;
-
-        newParentBox.children.splice(pos, 0, newPanel);
+        newParentBox.children.splice(pos, 0, clone(newPanel, {size: box.size * 0.3}));
       } else {
-        let newChildBox: BoxData = {mode: dockMode, children: []};
-        newChildBox.size = box.size;
+        let newChildBox: BoxData = {mode: dockMode, size: box.size, children: []};
+        let resizedBox = clone(box, {parent: newChildBox, size: 280});
+        newPanel = clone(newPanel, {parent: newChildBox, size: 120});
         if (afterPanel) {
-          newChildBox.children = [box, newPanel];
+          newChildBox.children = [resizedBox, newPanel];
         } else {
-          newChildBox.children = [newPanel, box];
+          newChildBox.children = [newPanel, resizedBox];
         }
-        box.parent = newChildBox;
-        box.size = 280;
-        newPanel.parent = newChildBox;
-        newPanel.size = 120;
         newParentBox.children[pos] = newChildBox;
       }
       return replaceBox(layout, parentBox, newParentBox);
@@ -303,27 +298,28 @@ export function dockPanelToBox(layout: LayoutData, newPanel: PanelData, box: Box
   } else if (box === layout.dockbox) {
     let newBox = clone(box);
     if (dockMode === box.mode) {
-      let pos = 0;
-      if (afterPanel) {
-        pos = newBox.children.length;
+      // The root has no sibling layout, so only its children's sizes determine the split.
+      let totalSize = 0;
+      for (let i = 0; i < newBox.children.length; ++i) {
+        let child = newBox.children[i];
+        totalSize += child.size;
+        newBox.children[i] = clone(child, {size: child.size * 0.7});
       }
-      newPanel.size = box.size * 0.3;
-      box.size *= 0.7;
-
-      newBox.children.splice(pos, 0, newPanel);
+      let pos = afterPanel ? newBox.children.length : 0;
+      newBox.children.splice(pos, 0, clone(newPanel, {size: totalSize > 0 ? totalSize * 0.3 : 200}));
       return replaceBox(layout, box, newBox);
     } else {
       // replace root dockbox
 
       let newDockBox: BoxData = {mode: dockMode, children: []};
       newDockBox.size = box.size;
+      newPanel = clone(newPanel, {size: 120});
       if (afterPanel) {
         newDockBox.children = [newBox, newPanel];
       } else {
         newDockBox.children = [newPanel, newBox];
       }
       newBox.size = 280;
-      newPanel.size = 120;
       return replaceBox(layout, box, newDockBox);
     }
   } else if (box === layout.maxbox) {

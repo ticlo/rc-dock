@@ -107,6 +107,67 @@ describe('DockLayout examples', () => {
     expect(dock.saveLayout()).toEqual(saved);
   });
 
+  it.each([false, true])('matches the root box drop preview when docking a tab (existing=%s)', async (existing) => {
+    let dock: DockLayout;
+    const data = layout();
+    data.dockbox.children[0].size = 400;
+    data.dockbox.children[1].size = 600;
+    const container = await render(
+      <DockLayout
+        ref={(ref) => { dock = ref; }}
+        defaultLayout={data}
+        style={style}
+      />
+    );
+    const root = container.querySelector<HTMLElement>('.dock-box[data-dockid="root"]');
+    const source = existing ? dock.find('a') as TabData : tab('new');
+    await act(async () => dock.setDropRect(root, 'right', source));
+    const previewWidth = container.querySelector('.dock-drop-indicator').getBoundingClientRect().width;
+    await act(async () => dock.dockMove(source, 'root', 'right'));
+
+    expect(dock.saveLayout().dockbox.children.map(({size}) => size)).toEqual([280, 420, 300]);
+    const panel = root.querySelector('.dock-panel:last-child');
+    expect(panel.getAttribute('data-dockid')).toBe((dock.find(source.id) as TabData).parent.id);
+    // The final split has dividers, so it can be a few pixels narrower than the preview.
+    expect(Math.abs(panel.getBoundingClientRect().width - previewWidth)).toBeLessThan(4);
+  });
+
+  it('keeps the saved sizes after a controlled owner rejects a nested box dock', async () => {
+    let dock: DockLayout;
+    const changed = vi.fn<(next: LayoutBase) => void>();
+    const data: LayoutBase = {
+      dockbox: {
+        mode: 'horizontal',
+        children: [
+          {
+            id: 'nested', mode: 'vertical', size: 500,
+            children: [{tabs: [tab('a')]}, {tabs: [tab('b')]}],
+          },
+          {size: 500, tabs: [tab('c')]},
+        ],
+      },
+      floatbox: {
+        mode: 'float',
+        children: [{id: 'floating', size: 250, x: 40, y: 40, w: 200, h: 150, tabs: [tab('d')]}],
+      },
+    };
+    await render(
+      <DockLayout
+        ref={(ref) => { dock = ref; }}
+        layout={data}
+        loadTab={({id}) => tab(id)}
+        onLayoutChange={changed}
+        style={style}
+      />
+    );
+    const saved = dock.saveLayout();
+    await act(async () => dock.dockMove(dock.find('floating') as PanelData, 'nested', 'left'));
+
+    expect(changed).toHaveBeenCalledOnce();
+    expect(changed.mock.lastCall[0].dockbox.children.map(({size}) => size)).toEqual([150, 350, 500]);
+    expect(dock.saveLayout()).toEqual(saved);
+  });
+
   it('updates tab content and selection through the public API (adv-tab-update)', async () => {
     let dock: DockLayout;
     const container = await render(

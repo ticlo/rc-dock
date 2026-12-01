@@ -1,6 +1,6 @@
 import * as Algorithm from '../../src/Algorithm';
 import {Filter, maximePlaceHolderId} from '../../src/DockData';
-import type {PanelData, TabData} from '../../src/DockData';
+import type {BoxData, PanelData, TabData} from '../../src/DockData';
 import {layout, tab} from '../fixtures';
 
 describe('layout operations (basic, tab-min-size and panel-extra examples)', () => {
@@ -107,6 +107,62 @@ describe('layout operations (basic, tab-min-size and panel-extra examples)', () 
     expect(data.maxbox.children).toEqual([]);
     expect(data.dockbox.children.map(({id}) => id)).toEqual(['left', 'right']);
     expect(Algorithm.find(data, maximePlaceHolderId)).toBeUndefined();
+  });
+
+  it.each(['left', 'right', 'top', 'bottom'] as const)('splits a same-axis root dock toward %s', (direction) => {
+    const data = layout();
+    const root = data.dockbox;
+    root.mode = direction === 'left' || direction === 'right' ? 'horizontal' : 'vertical';
+    root.children[0].size = 400;
+    root.children[1].size = 600;
+    const changed = Algorithm.dockPanelToBox(data, {id: 'new', tabs: [tab('new')]}, root, direction);
+    const existing = [['left', 280], ['right', 420]];
+    const inserted = ['new', 300];
+
+    expect(changed.dockbox.children.map(({id, size}) => [id, size])).toEqual(
+      direction === 'left' || direction === 'top' ? [inserted, ...existing] : [...existing, inserted]
+    );
+    expect(root.children.map(({size}) => size)).toEqual([400, 600]);
+    expect(root.size).toBe(200);
+    expect(changed.dockbox.size).toBe(root.size);
+  });
+
+  it('gives a panel a usable size when the root has no positive child sizes', () => {
+    const data = layout();
+    data.dockbox.children.forEach((child) => { child.size = 0; });
+    const changed = Algorithm.dockPanelToBox(data, {tabs: [tab('new')]}, data.dockbox, 'right');
+    expect(changed.dockbox.children.slice(0, -1).map(({size}) => size)).toEqual([0, 0]);
+    expect(changed.dockbox.children.at(-1).size).toBeGreaterThan(0);
+  });
+
+  it.each(['left', 'bottom'] as const)('keeps the original nested box intact when docking %s', (direction) => {
+    const data = Algorithm.fixLayoutData({
+      dockbox: {
+        mode: 'horizontal',
+        children: [
+          {
+            id: 'nested', mode: 'vertical', size: 500,
+            children: [{tabs: [tab('a')]}, {tabs: [tab('b')]}],
+          },
+          {id: 'sibling', size: 500, tabs: [tab('c')]},
+        ],
+      },
+    });
+    const target = data.dockbox.children[0] as BoxData;
+    const changed = Algorithm.dockPanelToBox(data, {id: 'new', tabs: [tab('new')]}, target, direction);
+
+    expect(target.size).toBe(500);
+    expect(target.parent).toBe(data.dockbox);
+    if (direction === 'left') {
+      expect(changed.dockbox.children.map(({id, size}) => [id, size])).toEqual([
+        ['new', 150], ['nested', 350], ['sibling', 500],
+      ]);
+    } else {
+      const wrapper = changed.dockbox.children[0] as BoxData;
+      expect(wrapper.size).toBe(500);
+      expect(wrapper.children.map(({id, size}) => [id, size])).toEqual([['nested', 280], ['new', 120]]);
+      expect(wrapper.children[0].parent).toBe(wrapper);
+    }
   });
 
   it.each([-1, 0, 16, 32, 33])('anchors only gaps from 0 to 32px (gap=%s)', (gap) => {

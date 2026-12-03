@@ -311,7 +311,7 @@ export class DockLayout extends DockPortalManager implements DockContext {
     }
 
     if (typeof target === 'string') {
-      target = this.find(target, Algorithm.Filter.All);
+      target = Algorithm.find(layout, target, Algorithm.Filter.All);
     } else {
       target = Algorithm.getUpdatedObject(target); // target might change during removeTab
     }

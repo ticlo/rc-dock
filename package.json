@@ -1,6 +1,6 @@
 {
   "name": "rc-dock",
-  "version": "5.0.0-alpha.4",
+  "version": "5.0.1-alpha.4",
   "description": "dock layout for react component",
   "keywords": [
     "dock",

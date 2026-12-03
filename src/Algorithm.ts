@@ -302,6 +302,8 @@ export function dockPanelToBox(layout: LayoutData, newPanel: PanelData, box: Box
       let totalSize = 0;
       for (let i = 0; i < newBox.children.length; ++i) {
         let child = newBox.children[i];
+        // Moving the last tab leaves an empty panel until fixLayoutData removes it.
+        if ('tabs' in child && !child.tabs.length && !child.panelLock) continue;
         totalSize += child.size;
         newBox.children[i] = clone(child, {size: child.size * 0.7});
       }

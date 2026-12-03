@@ -708,6 +708,12 @@ export class DockLayout extends DockPortalManager implements DockContext {
     if (onLayoutChange) {
       savedLayout = Serializer.saveLayoutData(layoutData, this.props.saveTab, this.props.afterPanelSaved);
       layoutData.loadedFrom = savedLayout;
+    }
+    if (layout && layoutData !== this.getLayout()) {
+      // The proposal shares nodes with the current layout. Restore their parents before notifying the owner.
+      Algorithm.fixLayoutData(this.getLayout(), this.props.groups);
+    }
+    if (onLayoutChange) {
       onLayoutChange(savedLayout, currentTabId, direction);
       if (layout) {
         // if layout prop is defined, we need to force an update to make sure it's either updated or reverted back

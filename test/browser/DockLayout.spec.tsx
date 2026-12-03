@@ -107,7 +107,11 @@ describe('DockLayout examples', () => {
     expect(dock.saveLayout()).toEqual(saved);
   });
 
-  it.each([false, true])('matches the root box drop preview when docking a tab (existing=%s)', async (existing) => {
+  it.each([
+    {id: 'new', sizes: [280, 420, 300]},
+    {id: 'a', sizes: [280, 420, 300]},
+    {id: 'c', sizes: [280, 120]},
+  ])('matches the root box drop preview when docking tab $id', async ({id, sizes}) => {
     let dock: DockLayout;
     const data = layout();
     data.dockbox.children[0].size = 400;
@@ -120,19 +124,19 @@ describe('DockLayout examples', () => {
       />
     );
     const root = container.querySelector<HTMLElement>('.dock-box[data-dockid="root"]');
-    const source = existing ? dock.find('a') as TabData : tab('new');
+    const source = id === 'new' ? tab(id) : dock.find(id) as TabData;
     await act(async () => dock.setDropRect(root, 'right', source));
     const previewWidth = container.querySelector('.dock-drop-indicator').getBoundingClientRect().width;
     await act(async () => dock.dockMove(source, 'root', 'right'));
 
-    expect(dock.saveLayout().dockbox.children.map(({size}) => size)).toEqual([280, 420, 300]);
+    expect(dock.saveLayout().dockbox.children.map(({size}) => size)).toEqual(sizes);
     const panel = root.querySelector('.dock-panel:last-child');
     expect(panel.getAttribute('data-dockid')).toBe((dock.find(source.id) as TabData).parent.id);
     // The final split has dividers, so it can be a few pixels narrower than the preview.
     expect(Math.abs(panel.getBoundingClientRect().width - previewWidth)).toBeLessThan(4);
   });
 
-  it('keeps the saved sizes after a controlled owner rejects a nested box dock', async () => {
+  it('keeps the floating panel editable after a controlled owner rejects a nested box dock', async () => {
     let dock: DockLayout;
     const changed = vi.fn<(next: LayoutBase) => void>();
     const data: LayoutBase = {
@@ -166,6 +170,13 @@ describe('DockLayout examples', () => {
     expect(changed).toHaveBeenCalledOnce();
     expect(changed.mock.lastCall[0].dockbox.children.map(({size}) => size)).toEqual([150, 350, 500]);
     expect(dock.saveLayout()).toEqual(saved);
+
+    await act(async () => { dock.updateTab('d', tab('edited')); });
+    const edited = changed.mock.lastCall[0];
+    expect(edited.dockbox).toEqual(saved.dockbox);
+    expect(edited.floatbox.children).toEqual([
+      {...saved.floatbox.children[0], activeId: 'edited', tabs: [{id: 'edited'}]},
+    ]);
   });
 
   it('updates tab content and selection through the public API (adv-tab-update)', async () => {

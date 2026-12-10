@@ -9,11 +9,17 @@ interface Props {
   panelData: PanelData;
 }
 
-export class WindowPanel extends React.PureComponent<Props, any> {
+export class WindowPanel extends React.PureComponent<Props, {mounted: boolean}> {
   static contextType = DockContextType;
 
   context!: DockContext;
   _window: Window;
+  state = {mounted: false};
+
+  componentDidMount() {
+    // NewWindow reads DockLayout's root ref on mount. The ref is attached after its children mount.
+    this.setState({mounted: true});
+  }
 
   onOpen = (w: Window) => {
     if (!this._window && w) {
@@ -24,7 +30,7 @@ export class WindowPanel extends React.PureComponent<Props, any> {
     let {panelData} = this.props;
     let layoutRoot = this.context.getRootElement();
     const rect = mapWindowToElement(layoutRoot, this._window);
-    if (rect.width > 0 && rect.height > 0) {
+    if (rect && rect.width > 0 && rect.height > 0) {
       panelData.x = rect.left;
       panelData.y = rect.top;
       panelData.w = rect.width;
@@ -45,6 +51,9 @@ export class WindowPanel extends React.PureComponent<Props, any> {
 
 
   render(): React.ReactNode {
+    if (!this.state.mounted) {
+      return null;
+    }
     let {panelData} = this.props;
 
     let {x, y, w, h} = panelData;

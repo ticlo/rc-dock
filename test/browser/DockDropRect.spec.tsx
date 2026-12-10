@@ -3,8 +3,8 @@ import {act} from 'react';
 import {page} from 'vitest/browser';
 import {DockLayout} from '../../src/DockLayout';
 import type {PanelData} from '../../src/DockData';
-import {layout} from '../fixtures';
-import {render} from './render';
+import {layout, tab} from '../fixtures';
+import {mouse, render} from './render';
 
 async function renderDock() {
   let dock: DockLayout;
@@ -22,6 +22,46 @@ async function renderDock() {
 }
 
 describe('drop indicator updates', () => {
+  it.each([
+    {name: 'rejects a split onto the source panel', target: 'source', group: {floatable: false}, floats: false},
+    {name: 'rejects a split when docking is disabled', target: 'other', group: {disableDock: true}, floats: false},
+    {name: 'allows a single-tab panel to float', target: 'source', group: {floatable: 'singleTab'}, floats: true},
+  ] as const)('$name in edge mode', async ({target, group, floats}) => {
+    let dock: DockLayout;
+    const container = await render(
+      <DockLayout ref={(ref) => { dock = ref; }} dropMode="edge"
+                  defaultLayout={{dockbox: {mode: 'horizontal', children: [
+                    {id: 'source', tabs: [tab('a', {group: 'dragged'})]},
+                    {id: 'other', tabs: [tab('b')]},
+                  ]}}}
+                  groups={{dragged: group}} style={{position: 'absolute', inset: 0, width: 'min(100%, 90vw)'}}/>
+    );
+    const saved = dock.saveLayout();
+    const header = container.querySelector('[data-dockid="source"] .dock-bar');
+    const panel = container.querySelector(`[data-dockid="${target}"]`);
+    const start = header.getBoundingClientRect();
+    const bounds = panel.getBoundingClientRect();
+    await mouse(header, 'mousedown', start.left + 15, start.top + 12);
+    await mouse(document, 'mousemove', start.left + 20, start.top + 12);
+    await mouse(document, 'mousemove', bounds.left + 40, bounds.top + 100);
+
+    const edge = panel.querySelector('.dock-drop-edge').getBoundingClientRect();
+    const x = Math.round(edge.left + edge.width / 2);
+    // The edge calculation caps its distance scale at 500 px.
+    const y = edge.bottom - 500;
+    await mouse(document, 'mousemove', x, y);
+    const indicator = container.querySelector('.dock-drop-indicator');
+    const preview = getComputedStyle(indicator).display;
+    await mouse(document, 'mouseup', x, y);
+
+    expect.soft(preview).toBe(floats ? 'block' : 'none');
+    if (floats) {
+      expect((dock.find('source') as PanelData).parent.mode).toBe('float');
+    } else {
+      expect(dock.saveLayout()).toEqual(saved);
+    }
+  });
+
   it('handles two removals batched before the first removal is rendered', async () => {
     const {dock, container, panel, indicator} = await renderDock();
     const source = {};

@@ -38,28 +38,19 @@ export class DockDropEdge extends React.PureComponent<DockDropEdgeProps, any> {
     let top = (e.clientY - rect.top) / heightRate;
     let bottom = (rect.bottom - e.clientY) / heightRate;
     let min = Math.min(left, right, top, bottom);
-    let depth = 0;
-    if (group.disableDock || samePanel) {
-      // use an impossible min value to disable dock drop
-      min = 1;
+    const canSplit = !group.disableDock && !samePanel;
+    const canFloat = group.floatable && (group.floatable !== 'singleTab' || tabLength === 1);
+    if ((!canSplit || min >= 0.3) && canFloat) {
+      return {direction: 'float', mode: 'float', depth: 0};
     }
-    if (min < 0) {
+    if (!canSplit || min < 0) {
       return {direction: null, depth: 0};
-    } else if (min < 0.075) {
+    }
+    let depth = 0;
+    if (min < 0.075) {
       depth = 3; // depth 3 or 4
     } else if (min < 0.15) {
       depth = 1; // depth 1 or 2
-    } else if (min < 0.3) {
-      // default
-    } else if (group.floatable) {
-      if (group.floatable === 'singleTab') {
-        if (tabLength === 1) {
-          // singleTab can float only with one tab
-          return {direction: 'float', mode: 'float', depth: 0};
-        }
-      } else {
-        return {direction: 'float', mode: 'float', depth: 0};
-      }
     }
     switch (min) {
       case left: {

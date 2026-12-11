@@ -1,9 +1,10 @@
 import * as React from "react";
-import {BoxData} from "./DockData";
+import {BoxData, FloatPosition, PanelData} from "./DockData";
 import {WindowPanel} from "./WindowPanel";
 
 interface Props {
   boxData: BoxData;
+  onReturn: (panel: PanelData, rect?: FloatPosition) => void;
 }
 
 export class WindowBox extends React.PureComponent<Props, any> {
@@ -17,7 +18,7 @@ export class WindowBox extends React.PureComponent<Props, any> {
     for (let child of children) {
       if ('tabs' in child) {
         childrenRender.push(
-          <WindowPanel key={child.id} panelData={child}/>
+          <WindowPanel key={child.id} panelData={child} onReturn={this.props.onReturn}/>
         );
       }
     }

@@ -357,6 +357,57 @@ export class DockLayout extends DockPortalManager implements DockContext {
     this.onDragStateChange(false);
   }
 
+  private windowReturns: Map<PanelData, FloatPosition | undefined> | undefined;
+
+  private returnWindowPanel = (panel: PanelData, rect?: FloatPosition) => {
+    if (!this.windowReturns) {
+      this.windowReturns = new Map();
+      // Several popups can be blocked in one commit. Emit one controlled layout update.
+      queueMicrotask(this.flushWindowReturns);
+    }
+    this.windowReturns.set(panel, rect);
+  };
+
+  private flushWindowReturns = () => {
+    const returns = this.windowReturns;
+    this.windowReturns = undefined;
+    if (!this._isMounted) {
+      return;
+    }
+
+    const layout = this.getLayout();
+    const {windowbox, floatbox} = layout;
+    const floated: PanelData[] = [];
+    const remaining = windowbox.children.filter((panel) => {
+      if (!('tabs' in panel) || !returns.has(panel)) {
+        return true;
+      }
+      const rect = returns.get(panel);
+      const floating = {...panel, z: Algorithm.nextZIndex(null)};
+      if (rect) {
+        floating.x = rect.left;
+        floating.y = rect.top;
+        floating.w = rect.width;
+        floating.h = rect.height;
+      }
+      floated.push(floating);
+      return false;
+    });
+    if (!floated.length) {
+      return;
+    }
+
+    const nextLayout = {
+      ...layout,
+      windowbox: {...windowbox, children: remaining},
+      floatbox: {...floatbox, children: floatbox.children.concat(floated)},
+    };
+    const {width, height} = this.getLayoutSize();
+    const fittedLayout = Algorithm.fixFloatPanelPos(nextLayout, width, height);
+    this.changeLayout(Algorithm.fixLayoutData(fittedLayout, this.props.groups),
+      floated.length === 1 ? floated[0].activeId : null, 'float');
+  };
+
   /** @inheritDoc */
   find(id: string | ((item: PanelData | TabData | BoxData) => boolean), filter?: Algorithm.Filter): PanelData | TabData | BoxData | undefined {
     return Algorithm.find(this.getLayout(), id, filter);
@@ -617,7 +668,7 @@ export class DockLayout extends DockPortalManager implements DockContext {
         <DockContextProvider value={this}>
           <DockBox size={1} boxData={layout.dockbox} columns={columns} paddingLeft={paddingLeft} paddingRight={paddingRight}/>
           <FloatBox boxData={layout.floatbox}/>
-          <WindowBox boxData={layout.windowbox}/>
+          <WindowBox boxData={layout.windowbox} onReturn={this.returnWindowPanel}/>
           {maximize}
           {portals}
         </DockContextProvider>

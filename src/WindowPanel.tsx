@@ -1,12 +1,39 @@
 import * as React from "react";
 import NewWindow from "rc-new-window";
-import {DockContext, DockContextType, PanelData} from "./DockData";
+import {DockContext, DockContextType, FloatPosition, PanelData} from "./DockData";
 import {DockPanel} from "./DockPanel";
 import {mapElementToScreenRect, mapWindowToElement} from "rc-new-window/lib/ScreenPosition";
 
 
+// StrictMode replays mount and unmount on the same instance. Keep the popup
+// open until React has had a chance to remount it in the same commit.
+class PopupWindow extends NewWindow {
+  private attached = false;
+  private started = false;
+
+  componentDidMount() {
+    this.attached = true;
+    if (!this.started) {
+      this.started = true;
+      this.released = false;
+      super.componentDidMount();
+    }
+  }
+
+  componentWillUnmount() {
+    this.attached = false;
+    queueMicrotask(() => {
+      if (!this.attached) {
+        this.started = false;
+        super.componentWillUnmount();
+      }
+    });
+  }
+}
+
 interface Props {
   panelData: PanelData;
+  onReturn: (panel: PanelData, rect?: FloatPosition) => void;
 }
 
 export class WindowPanel extends React.PureComponent<Props, {mounted: boolean}> {
@@ -21,22 +48,18 @@ export class WindowPanel extends React.PureComponent<Props, {mounted: boolean}> 
     this.setState({mounted: true});
   }
 
-  onOpen = (w: Window) => {
-    if (!this._window && w) {
-      this._window = w;
-    }
+  onOpen = (popup: Window) => {
+    this._window = popup;
   };
+
   onUnload = () => {
-    let {panelData} = this.props;
-    let layoutRoot = this.context.getRootElement();
-    const rect = mapWindowToElement(layoutRoot, this._window);
-    if (rect && rect.width > 0 && rect.height > 0) {
-      panelData.x = rect.left;
-      panelData.y = rect.top;
-      panelData.w = rect.width;
-      panelData.h = rect.height;
-    }
-    this.context.dockMove(panelData, null, 'float');
+    const {panelData, onReturn} = this.props;
+    const rect = mapWindowToElement(this.context.getRootElement(), this._window);
+    onReturn(panelData, rect && rect.width > 0 && rect.height > 0 ? rect : undefined);
+  };
+
+  onBlock = () => {
+    this.props.onReturn(this.props.panelData);
   };
 
   initPopupInnerRect = () => {
@@ -56,19 +79,19 @@ export class WindowPanel extends React.PureComponent<Props, {mounted: boolean}> 
     }
     let {panelData} = this.props;
 
-    let {x, y, w, h} = panelData;
+    let {w, h} = panelData;
 
-    return <NewWindow copyStyles={true}
-                      onOpen={this.onOpen}
-                      onClose={this.onUnload}
-                      onBlock={this.onUnload}
-                      initPopupInnerRect={this.initPopupInnerRect}
-                      width={w}
-                      height={h}
+    return <PopupWindow copyStyles={true}
+                        onOpen={this.onOpen}
+                        onClose={this.onUnload}
+                        onBlock={this.onBlock}
+                        initPopupInnerRect={this.initPopupInnerRect}
+                        width={w}
+                        height={h}
     >
       <div className='dock-wbox'>
         <DockPanel size={panelData.size} panelData={panelData} key={panelData.id}/>
       </div>
-    </NewWindow>;
+    </PopupWindow>;
   }
 }

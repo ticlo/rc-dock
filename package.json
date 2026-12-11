@@ -1,6 +1,6 @@
 {
   "name": "rc-dock",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "dock layout for react component",
   "keywords": [
     "dock",
@@ -25,9 +25,6 @@
     "type": "git",
     "url": "https://github.com/ticlo/rc-dock.git"
   },
-  "main": "lib/index",
-  "module": "es/index",
-  "types": "lib/index.d.ts",
   "files": [
     "lib/**/*.js",
     "lib/**/*.d.ts",
@@ -38,6 +35,9 @@
     "HISTORY.md",
     "MIGRATION.md"
   ],
+  "main": "lib/index",
+  "module": "es/index",
+  "types": "lib/index.d.ts",
   "scripts": {
     "prepack": "npm run build-lib && npm run build-es && npm run build-scss",
     "dev": "vite",

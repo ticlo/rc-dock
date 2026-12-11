@@ -105,8 +105,8 @@ export class DragDropDiv extends React.PureComponent<DragDropDivProps, any> {
           this.onDragStart(event);
         }
       } else if ((event as TouchEvent).touches.length === 2) {
-        if (onGestureStartT && onGestureMoveT) {
-          this.onGestureStart(event as TouchEvent);
+        if (onGestureStartT && onGestureMoveT && this.onGestureStart(event as TouchEvent)) {
+          e.stopPropagation();
         }
       }
     } else if (onDragStartT) {
@@ -143,6 +143,7 @@ export class DragDropDiv extends React.PureComponent<DragDropDivProps, any> {
     if (event.type === 'touchstart') {
       this.ownerDocument.addEventListener('touchmove', this.onTouchMove, {capture: true});
       this.ownerDocument.addEventListener('touchend', this.onDragEnd, {capture: true});
+      this.ownerDocument.addEventListener('touchcancel', this.cancel, {capture: true});
       this.dragType = 'touch';
     } else {
       this.ownerDocument.addEventListener('mousemove', this.onMouseMove, {capture: true});
@@ -241,21 +242,20 @@ export class DragDropDiv extends React.PureComponent<DragDropDivProps, any> {
     this.cleanupDrag(state);
   };
 
-  addGestureListeners(event: TouchEvent) {
+  addGestureListeners() {
     this.ownerDocument.addEventListener('touchmove', this.onGestureMove);
     this.ownerDocument.addEventListener('touchend', this.onGestureEnd);
+    this.ownerDocument.addEventListener('touchcancel', this.cancel);
     this.ownerDocument.addEventListener('keydown', this.onKeyDown);
     this.gesturing = true;
     this.waitingMove = true;
   }
 
   onGestureStart(event: TouchEvent) {
-    if (!DragManager.isDragging()) {
-      // same pointer event shouldn't trigger 2 drag start
-      return;
+    if (DragManager.isDragging()) {
+      return false;
     }
     let {onGestureStartT} = this.props;
-
 
     this.baseX = event.touches[0].pageX;
     this.baseY = event.touches[0].pageY;
@@ -270,9 +270,11 @@ export class DragDropDiv extends React.PureComponent<DragDropDivProps, any> {
 
     let state = new GestureState(event, this, true);
     if (onGestureStartT(state)) {
-      this.addGestureListeners(event);
+      this.addGestureListeners();
       event.preventDefault();
+      return true;
     }
+    return false;
   }
 
   onGestureMove = (e: TouchEvent) => {
@@ -306,23 +308,25 @@ export class DragDropDiv extends React.PureComponent<DragDropDivProps, any> {
     }
   };
 
-  cancel() {
+  cancel = () => {
     if (this.listening) {
       this.onDragEnd();
     }
     if (this.gesturing) {
       this.onGestureEnd();
     }
-  }
+  };
 
   removeListeners() {
     if (this.gesturing) {
-      this.ownerDocument.removeEventListener('touchmove', this.onGestureMove, {capture: true});
-      this.ownerDocument.removeEventListener('touchend', this.onGestureEnd, {capture: true});
+      this.ownerDocument.removeEventListener('touchmove', this.onGestureMove);
+      this.ownerDocument.removeEventListener('touchend', this.onGestureEnd);
+      this.ownerDocument.removeEventListener('touchcancel', this.cancel);
     } else if (this.listening) {
       if (this.dragType === 'touch') {
         this.ownerDocument.removeEventListener('touchmove', this.onTouchMove, {capture: true});
         this.ownerDocument.removeEventListener('touchend', this.onDragEnd, {capture: true});
+        this.ownerDocument.removeEventListener('touchcancel', this.cancel, {capture: true});
       } else {
         this.ownerDocument.removeEventListener('mousemove', this.onMouseMove, {capture: true});
         this.ownerDocument.removeEventListener('mouseup', this.onDragEnd, {capture: true});

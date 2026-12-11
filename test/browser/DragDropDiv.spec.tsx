@@ -87,17 +87,53 @@ describe('drag and drop (drag-new-tab example)', () => {
     expect(document.body.classList.contains('dock-dragging')).toBe(false);
   });
 
-  it.each(['unmount', 'Escape'])('cancels an active drag on %s', async (action) => {
+  it.each(['touchend', 'touchcancel'])('runs a two-finger gesture and releases its listeners on %s', async (endEvent) => {
+    const start = vi.fn(() => true);
+    const move = vi.fn();
+    const end = vi.fn();
+    const container = await render(<DragDropDiv onGestureStartT={start} onGestureMoveT={move} onGestureEndT={end}/>);
+    const target = container.firstElementChild;
+    function touch(identifier: number, x: number) {
+      return new Touch({identifier, target, clientX: x, clientY: 10, pageX: x, pageY: 10});
+    }
+    function dispatch(type: string, touches: Touch[]) {
+      target.dispatchEvent(new TouchEvent(type, {bubbles: true, cancelable: true, touches}));
+    }
+    await React.act(async () => {
+      dispatch('touchstart', [touch(1, 10), touch(2, 40)]);
+      dispatch('touchmove', [touch(1, 10), touch(2, 80)]);
+      dispatch(endEvent, []);
+      dispatch('touchmove', [touch(1, 20), touch(2, 90)]);
+      dispatch('touchend', []);
+    });
+    expect(start).toHaveBeenCalledOnce();
+    expect(move).toHaveBeenCalledOnce();
+    expect(end).toHaveBeenCalledOnce();
+  });
+
+  it.each(['unmount', 'Escape', 'touchcancel'])('cancels an active drag on %s', async (action) => {
     const end = vi.fn();
     const container = await render(
       <DragDropDiv directDragT onDragStartT={(event) => event.startDrag()} onDragEndT={end}>
         Drag me
       </DragDropDiv>
     );
-    await mouse(container.firstElementChild, 'mousedown', 10, 10);
+    const target = container.firstElementChild;
+    if (action === 'touchcancel') {
+      const touch = new Touch({identifier: 1, target, clientX: 10, clientY: 10});
+      await React.act(async () => {
+        target.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, touches: [touch]}));
+      });
+    } else {
+      await mouse(target, 'mousedown', 10, 10);
+    }
     expect(document.querySelector('.dragging-layer')).not.toBeNull();
     if (action === 'unmount') {
       await unmount();
+    } else if (action === 'touchcancel') {
+      await React.act(async () => {
+        target.dispatchEvent(new TouchEvent('touchcancel', {bubbles: true}));
+      });
     } else {
       await React.act(async () => {
         document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));

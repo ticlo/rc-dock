@@ -41,6 +41,17 @@ describe('initial window panels', () => {
     expect(panel?.textContent ?? '').toContain('Content popup-tab');
   });
 
+  it('returns the current panel when its tab is updated during popup close', async () => {
+    const dock = React.createRef<DockLayout>();
+    const open = vi.spyOn(window, 'open');
+    await render(<DockLayout ref={dock} defaultLayout={layoutWithWindows()} style={style}/>);
+    const popup = open.mock.results[0].value as Window;
+    popup.addEventListener('beforeunload', () => dock.current.updateTab('popup-tab', tab('popup-tab', {title: 'Updated'})));
+    await act(async () => popup.close());
+    expect(dock.current.saveLayout().windowbox.children).toEqual([]);
+    expect(dock.current.find('popup-tab')).toMatchObject({title: 'Updated', parent: {parent: {mode: 'float'}}});
+  });
+
   it('returns all blocked popups in one controlled layout change', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const onLayoutChange = vi.fn<(layout: LayoutBase) => void>();

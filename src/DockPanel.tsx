@@ -89,7 +89,7 @@ export class DockPanel extends React.PureComponent<Props, State> {
       this._movingY = y;
       delete panelData.floatAnchor;
       // hide the panel, but not create drag layer element
-      event.setData({panel: panelData, tabGroup: panelData.group}, dockId);
+      event.setData({sourceDock: this.context, panel: panelData, tabGroup: panelData.group}, dockId);
       event.startDrag(null, null);
       this.onFloatPointerDown();
       this.context.setFloatAnchorRect(panelData);
@@ -97,7 +97,7 @@ export class DockPanel extends React.PureComponent<Props, State> {
       let tabGroup = this.context.getGroup(panelData.group);
       let [panelWidth, panelHeight] = getFloatPanelSize(this._ref, tabGroup);
 
-      event.setData({panel: panelData, panelSize: [panelWidth, panelHeight], tabGroup: panelData.group}, dockId);
+      event.setData({sourceDock: this.context, panel: panelData, panelSize: [panelWidth, panelHeight], tabGroup: panelData.group}, dockId);
       event.startDrag(null);
     }
     this.setState({draggingHeader: true});

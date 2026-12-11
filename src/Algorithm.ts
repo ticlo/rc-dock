@@ -244,20 +244,17 @@ export function dockPanelToPanel(layout: LayoutData, newPanel: PanelData, panel:
         ++pos;
       }
       // HINT: The size remains the same, preventing flex-grow less than 1
-      newPanel.size = panel.size;
-      newBox.children.splice(pos, 0, newPanel);
+      newBox.children.splice(pos, 0, clone(newPanel, {size: panel.size}));
     } else {
       let newChildBox: BoxData = {mode: dockMode, children: []};
       newChildBox.size = panel.size;
+      panel = clone(panel, {parent: newChildBox, size: 200});
+      newPanel = clone(newPanel, {parent: newChildBox, size: 200});
       if (afterPanel) {
         newChildBox.children = [panel, newPanel];
       } else {
         newChildBox.children = [newPanel, panel];
       }
-      panel.parent = newChildBox;
-      panel.size = 200;
-      newPanel.parent = newChildBox;
-      newPanel.size = 200;
       newBox.children[pos] = newChildBox;
       newChildBox.parent = newBox;
     }
@@ -890,13 +887,13 @@ function replaceBox(layout: LayoutData, box: BoxData, newBox: BoxData): LayoutDa
       return replaceBox(layout, parentBox, newParentBox);
     }
   } else {
-    if (box.id === layout.dockbox.id || box === layout.dockbox) {
+    if (box === layout.dockbox || (box.id != null && box.id === layout.dockbox.id)) {
       return {...layout, dockbox: newBox};
-    } else if (box.id === layout.floatbox.id || box === layout.floatbox) {
+    } else if (box === layout.floatbox || (box.id != null && box.id === layout.floatbox.id)) {
       return {...layout, floatbox: newBox};
-    } else if (box.id === layout.windowbox.id || box === layout.windowbox) {
+    } else if (box === layout.windowbox || (box.id != null && box.id === layout.windowbox.id)) {
       return {...layout, windowbox: newBox};
-    } else if (box.id === layout.maxbox.id || box === layout.maxbox) {
+    } else if (box === layout.maxbox || (box.id != null && box.id === layout.maxbox.id)) {
       return {...layout, maxbox: newBox};
     }
   }

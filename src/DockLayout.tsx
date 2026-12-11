@@ -274,6 +274,49 @@ export class DockLayout extends DockPortalManager implements DockContext {
     this.changeLayout(layout, tab?.id, 'collapsed' in state ? 'collapse' : 'accordion');
   }
 
+  private moveFromDock(origin: DockContext, source: TabData | PanelData,
+                       target: TabData | PanelData | BoxData | string, direction: DropDirection) {
+    const panel = Array.isArray(source.tabs) ? source as PanelData : undefined;
+    const tabs = panel ? panel.tabs : [source as TabData];
+    const mergeTabs = direction === 'middle' || direction === 'before-tab' || direction === 'after-tab';
+    if (origin.find(source.id) !== source || (panel && !mergeTabs && this.find(panel.id, Algorithm.Filter.All)) ||
+        tabs.some(tab => this.find(tab.id, Algorithm.Filter.All))) return;
+
+    // The layouts own independent parent links. Commit the destination first so
+    // a rejected drop cannot remove the only copy from the source.
+    const previous = this.getLayout();
+    const copy: TabData | PanelData = panel
+      ? {...panel, parent: undefined, tabs: tabs.map((tab): TabData => ({...tab, parent: undefined}))}
+      : {...source as TabData, parent: undefined};
+    ReactDOM.flushSync(() => this.dockMove(copy, target, direction));
+
+    const receivedPanel = panel && !mergeTabs && this.find(panel.id, Algorithm.Filter.AnyPanel) as PanelData;
+    const receivedTabs = tabs.filter(tab => this.find(tab.id, Algorithm.Filter.AnyTab));
+    if (!receivedPanel && !receivedTabs.length) return;
+    const accepted = this.getLayout();
+    const current = origin.find(source.id) as TabData | PanelData;
+    // A parent controlling both layouts may already have completed the transfer.
+    if (!current) return;
+    const sourceMatches = current.parent?.id === source.parent?.id &&
+      (!panel || (current as PanelData).tabs?.length === tabs.length &&
+        (current as PanelData).tabs.every((tab, i) => tab.id === tabs[i].id));
+    if (sourceMatches && receivedTabs.length === tabs.length) {
+      ReactDOM.flushSync(() => origin.dockMove(current, null, 'remove'));
+      if (!origin.find(source.id)) return;
+    }
+
+    // If the source refused removal, restore the destination's selection and sizes.
+    // If its owner made other edits in the meantime, only withdraw the inserted items.
+    if (this.getLayout() === accepted) {
+      this.changeLayout(Algorithm.fixLayoutData(previous, this.props.groups), panel ? panel.activeId : source.id, 'remove');
+    } else {
+      for (const {id} of receivedTabs) {
+        const tab = this.find(id, Algorithm.Filter.AnyTab) as TabData;
+        if (tab) ReactDOM.flushSync(() => this.dockMove(tab, null, 'remove'));
+      }
+    }
+  }
+
   /** @inheritDoc */
   dockMove(
     sourceData: TabBase | PanelBase,
@@ -281,12 +324,12 @@ export class DockLayout extends DockPortalManager implements DockContext {
     direction: DropDirection,
     floatPosition?: FloatPosition
   ) {
-    if (this.props.sideColumns && (direction === 'left' || direction === 'right' || direction === 'top' || direction === 'bottom')) {
-      const dropTarget = typeof target === 'string' ? this.find(target, Algorithm.Filter.All) : target;
-      if (!this.canDock(dropTarget, direction)) {
-        this.onDragStateChange(false);
-        return;
-      }
+    const dockId = this.getDockId();
+    const origin: DockContext = DragManager.DragState.getData('sourceDock', dockId);
+    if (origin && origin !== this && sourceData === (DragManager.DragState.getData('tab', dockId) ||
+        DragManager.DragState.getData('panel', dockId))) {
+      this.moveFromDock(origin, sourceData as TabData | PanelData, target, direction);
+      return;
     }
     let source = sourceData as TabData | PanelData;
     if ('tabs' in sourceData) {
@@ -301,6 +344,16 @@ export class DockLayout extends DockPortalManager implements DockContext {
       }
     }
     let layout = this.getLayout();
+    const needsTarget = direction === 'left' || direction === 'right' || direction === 'top' ||
+      direction === 'bottom' || direction === 'middle' || direction === 'before-tab' || direction === 'after-tab';
+    if (needsTarget) {
+      const id = typeof target === 'string' ? target : target?.id;
+      target = id != null ? Algorithm.find(layout, id, Algorithm.Filter.All) : null;
+      if (!target || target === source || target.parent === source || !this.canDock(target, direction)) {
+        this.onDragStateChange(false);
+        return;
+      }
+    }
     if (direction === 'maximize') {
       layout = Algorithm.maximize(layout, source);
       this.panelToFocus = source.id;
@@ -310,11 +363,8 @@ export class DockLayout extends DockPortalManager implements DockContext {
       layout = Algorithm.removeFromLayout(layout, source);
     }
 
-    if (typeof target === 'string') {
-      target = Algorithm.find(layout, target, Algorithm.Filter.All);
-    } else {
-      target = Algorithm.getUpdatedObject(target); // target might change during removeTab
-    }
+    // Removing a tab may have replaced its target panel or box.
+    target = needsTarget ? Algorithm.getUpdatedObject(target) : null;
 
     if (direction === 'float') {
       let newPanel = Algorithm.converToPanel(source);
@@ -357,7 +407,7 @@ export class DockLayout extends DockPortalManager implements DockContext {
     this.onDragStateChange(false);
   }
 
-  private windowReturns: Map<PanelData, FloatPosition | undefined> | undefined;
+  private windowReturns: Map<string, FloatPosition | undefined> | undefined;
 
   private returnWindowPanel = (panel: PanelData, rect?: FloatPosition) => {
     if (!this.windowReturns) {
@@ -365,7 +415,7 @@ export class DockLayout extends DockPortalManager implements DockContext {
       // Several popups can be blocked in one commit. Emit one controlled layout update.
       queueMicrotask(this.flushWindowReturns);
     }
-    this.windowReturns.set(panel, rect);
+    this.windowReturns.set(panel.id, rect);
   };
 
   private flushWindowReturns = () => {
@@ -379,10 +429,10 @@ export class DockLayout extends DockPortalManager implements DockContext {
     const {windowbox, floatbox} = layout;
     const floated: PanelData[] = [];
     const remaining = windowbox.children.filter((panel) => {
-      if (!('tabs' in panel) || !returns.has(panel)) {
+      if (!('tabs' in panel) || !returns.has(panel.id)) {
         return true;
       }
-      const rect = returns.get(panel);
+      const rect = returns.get(panel.id);
       const floating = {...panel, z: Algorithm.nextZIndex(null)};
       if (rect) {
         floating.x = rect.left;

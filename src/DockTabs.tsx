@@ -1,3 +1,4 @@
+import {flushSync} from 'react-dom';
 import * as React from "react";
 import {DockContext, DockContextType, DropDirection, PanelData, TabData} from "./DockData";
 import Tabs from '@rc-component/tabs';
@@ -7,7 +8,7 @@ import * as DragManager from "./dragdrop/DragManager";
 import {DragDropDiv} from "./dragdrop/DragDropDiv";
 import {DockTabBar} from "./DockTabBar";
 import DockTabPane from "./DockTabPane";
-import {getFloatPanelSize} from "./Algorithm";
+import {Filter, getFloatPanelSize} from "./Algorithm";
 import {WindowBox} from "./WindowBox";
 import {groupClassNames} from "./Utils";
 import classNames from "classnames";
@@ -84,6 +85,7 @@ export class TabCache {
     let [panelWidth, panelHeight] = getFloatPanelSize(panelElement, tabGroup);
 
     e.setData({
+      sourceDock: this.context,
       tab: this.data,
       panelSize: [panelWidth, panelHeight],
       tabGroup: this.data.group
@@ -274,12 +276,17 @@ export class DockTabs extends React.PureComponent<Props> {
     );
   }
 
-  onCloseAll = () => {
-    let {panelData} = this.props;
-    for (let tab of panelData.tabs) {
-      this.context.dockMove(tab, null, 'remove');
+  onCloseAll = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    const panel = this.props.panelData;
+    for (const {id} of panel.tabs) {
+      const tab = this.context.find(id, Filter.AnyTab) as TabData;
+      if (tab?.parent?.id === panel.id) {
+        // Let the owner accept or reject each close before proposing the next.
+        flushSync(() => this.context.dockMove(tab, null, 'remove'));
+      }
     }
-  }
+  };
 
   renderTabBar = (props: any, TabNavList: React.ComponentType) => {
     let {panelData, onPanelDragStart, onPanelDragMove, onPanelDragEnd} = this.props;

@@ -60,22 +60,24 @@ describe('floating panel edge anchors', () => {
     expect(getComputedStyle(indicator).display).toBe('none');
     await mouse(header, 'mousedown', startX, startY);
     await mouse(document, 'mousemove', startX + 5, startY);
-    for (const [x, y, visible] of [
-      [580, 100, true], [570, 120, true], [600, 120, true],
-      [601, 120, false], [567, 120, false],
-      [100, 418, true], [100, 417, false], [568, 418, true],
-      [100, 451, false], [580, 418, true],
+    for (const [x, y, edge] of [
+      [580, 100, 'right'], [599, 120, 'right'], [600, 120, null],
+      [601, 120, null], [567, 120, null],
+      [100, 418, 'bottom'], [100, 417, null], [100, 450, null], [100, 451, null],
+      [568, 418, 'corner'], [599, 449, 'corner'], [580, 450, null], [580, 418, 'corner'],
     ] as const) {
       await mouse(document, 'mousemove', startX + x - 100, startY + y - 100);
-      expect(getComputedStyle(indicator).display).toBe(visible ? 'block' : 'none');
-      if (visible) {
+      expect(getComputedStyle(indicator).display).toBe(edge ? 'block' : 'none');
+      if (edge) {
         const panelBounds = element.getBoundingClientRect();
         const layoutBounds = container.querySelector('.dock-layout').getBoundingClientRect();
         const previewBounds = indicator.getBoundingClientRect();
-        expect(previewBounds.left).toBe(panelBounds.left);
-        expect(previewBounds.top).toBe(panelBounds.top);
-        expect(previewBounds.right).toBe(x >= 568 && x <= 600 ? layoutBounds.right : panelBounds.right);
-        expect(previewBounds.bottom).toBe(y >= 418 && y <= 450 ? layoutBounds.bottom : panelBounds.bottom);
+        const right = edge !== 'bottom';
+        const bottom = edge !== 'right';
+        expect(previewBounds.left).toBe(right ? panelBounds.right : panelBounds.left);
+        expect(previewBounds.top).toBe(bottom ? panelBounds.bottom : panelBounds.top);
+        expect(previewBounds.right).toBe(right ? layoutBounds.right : panelBounds.right);
+        expect(previewBounds.bottom).toBe(bottom ? layoutBounds.bottom : panelBounds.bottom);
         expect(getComputedStyle(indicator).transitionDuration).toBe('0s');
       }
     }

@@ -584,10 +584,12 @@ export class DockLayout extends DockPortalManager implements DockContext {
     let candidate = {...panel};
     let {width, height} = this.getLayoutSize();
     Algorithm.anchorFloatPanel(candidate, width, height);
-    let floatAnchorRect = candidate.floatAnchor ? {
-      left: panel.x, top: panel.y,
-      width: panel.w + (candidate.floatAnchor.right ?? 0),
-      height: panel.h + (candidate.floatAnchor.bottom ?? 0),
+    const anchor = candidate.floatAnchor;
+    const floatAnchorRect = anchor && anchor.right !== 0 && anchor.bottom !== 0 ? {
+      left: anchor.right == null ? panel.x : panel.x + panel.w,
+      top: anchor.bottom == null ? panel.y : panel.y + panel.h,
+      width: anchor.right ?? panel.w,
+      height: anchor.bottom ?? panel.h,
     } : null;
     this.setState({floatAnchorRect});
   }
@@ -683,7 +685,9 @@ export class DockLayout extends DockPortalManager implements DockContext {
     const columns = this.getColumnViews(layout);
     const paddingLeft = columns?.get(layout.dockbox.children[0])?.collapsed ? 0 : sideColumns?.left?.padding;
     const paddingRight = columns?.get(layout.dockbox.children.at(-1))?.collapsed ? 0 : sideColumns?.right?.padding;
-    let dropRectStyle: React.CSSProperties = floatAnchorRect ? {...floatAnchorRect, display: 'block', transition: 'none'} : undefined;
+    let dropRectStyle: React.CSSProperties = floatAnchorRect ? {
+      ...floatAnchorRect, display: 'block', transition: 'none', borderWidth: 0, boxShadow: 'none',
+    } : undefined;
     if (dropRect) {
       let {element, direction, ...rect} = dropRect;
       dropRectStyle = {...rect, display: 'block'};
